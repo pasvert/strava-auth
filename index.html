@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion Strava - Pas Vert</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            padding: 50px 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            max-width: 400px;
+            width: 100%;
+        }
+
+        .logo {
+            font-size: 64px;
+            margin-bottom: 24px;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+        }
+
+        h1 {
+            color: #333;
+            font-size: 24px;
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+
+        .status {
+            color: #666;
+            font-size: 16px;
+            margin-bottom: 32px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 24px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .details {
+            background: #f8f9fa;
+            padding: 16px;
+            border-radius: 12px;
+            font-size: 14px;
+            color: #666;
+            margin-top: 24px;
+            display: none;
+        }
+
+        .details.show {
+            display: block;
+        }
+
+        .error {
+            color: #e74c3c;
+            background: #fee;
+            padding: 16px;
+            border-radius: 12px;
+            margin-top: 24px;
+            display: none;
+        }
+
+        .error.show {
+            display: block;
+        }
+
+        .success {
+            color: #27ae60;
+            font-weight: 500;
+        }
+
+        .checkmark {
+            display: none;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            display: block;
+            stroke-width: 3;
+            stroke: #27ae60;
+            stroke-miterlimit: 10;
+            margin: 0 auto 20px;
+            box-shadow: inset 0px 0px 0px #27ae60;
+            animation: fill .4s ease-in-out .4s forwards, scale .3s ease-in-out .9s both;
+        }
+
+        .checkmark__circle {
+            stroke-dasharray: 166;
+            stroke-dashoffset: 166;
+            stroke-width: 3;
+            stroke-miterlimit: 10;
+            stroke: #27ae60;
+            fill: none;
+            animation: stroke 0.6s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+        }
+
+        .checkmark__check {
+            transform-origin: 50% 50%;
+            stroke-dasharray: 48;
+            stroke-dashoffset: 48;
+            animation: stroke 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.8s forwards;
+        }
+
+        @keyframes stroke {
+            100% {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        @keyframes scale {
+            0%, 100% {
+                transform: none;
+            }
+            50% {
+                transform: scale3d(1.1, 1.1, 1);
+            }
+        }
+
+        @keyframes fill {
+            100% {
+                box-shadow: inset 0px 0px 0px 30px #27ae60;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo" id="logo">🏃‍♂️🌳</div>
+        
+        <svg class="checkmark" id="checkmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52" style="display: none;">
+            <circle class="checkmark__circle" cx="26" cy="26" r="25" fill="none"/>
+            <path class="checkmark__check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+        </svg>
+        
+        <h1 id="title">Connexion à Strava</h1>
+        <p class="status" id="status">Redirection en cours vers Pas Vert...</p>
+        
+        <div class="spinner" id="spinner"></div>
+        
+        <div class="details" id="details"></div>
+        <div class="error" id="error"></div>
+    </div>
+
+    <script>
+        const DEEP_LINK_SCHEME = 'pasvert://auth';
+        const FALLBACK_DELAY = 3000;
+        
+        const logo = document.getElementById('logo');
+        const checkmark = document.getElementById('checkmark');
+        const title = document.getElementById('title');
+        const status = document.getElementById('status');
+        const spinner = document.getElementById('spinner');
+        const details = document.getElementById('details');
+        const error = document.getElementById('error');
+
+        function log(message, data = null) {
+            console.log(`[Strava Auth] ${message}`, data || '');
+            const timestamp = new Date().toLocaleTimeString('fr-FR');
+            if (data) {
+                details.innerHTML += `<div><strong>${timestamp}:</strong> ${message}</div><div style="font-family: monospace; font-size: 12px; margin-top: 4px;">${JSON.stringify(data)}</div>`;
+            } else {
+                details.innerHTML += `<div><strong>${timestamp}:</strong> ${message}</div>`;
+            }
+            details.classList.add('show');
+        }
+
+        function showError(message) {
+            spinner.style.display = 'none';
+            logo.style.display = 'none';
+            title.textContent = 'Erreur de connexion';
+            status.textContent = '';
+            error.textContent = message;
+            error.classList.add('show');
+            log('Erreur affichée', { message });
+        }
+
+        function showSuccess() {
+            spinner.style.display = 'none';
+            logo.style.display = 'none';
+            checkmark.style.display = 'block';
+            title.textContent = 'Connexion réussie !';
+            status.innerHTML = '<span class="success">Ouverture de l\'application Pas Vert...</span>';
+            log('Succès - Redirection vers l\'app');
+        }
+
+        function redirectToApp(code = null, errorType = null, scope = null) {
+            try {
+                let redirectUrl = DEEP_LINK_SCHEME;
+                const params = [];
+
+                if (errorType) {
+                    params.push(`error=${encodeURIComponent(errorType)}`);
+                    log('Redirection avec erreur', { errorType });
+                } else if (code) {
+                    params.push(`code=${encodeURIComponent(code)}`);
+                    if (scope) {
+                        params.push(`scope=${encodeURIComponent(scope)}`);
+                    }
+                    log('Redirection avec code OAuth', { 
+                        codeLength: code.length,
+                        scope: scope 
+                    });
+                    showSuccess();
+                } else {
+                    params.push('error=unknown');
+                    log('Redirection - erreur inconnue');
+                }
+
+                if (params.length > 0) {
+                    redirectUrl += '?' + params.join('&');
+                }
+
+                log('URL de redirection générée', { url: redirectUrl });
+
+                setTimeout(() => {
+                    window.location.href = redirectUrl;
+                    log('Redirection lancée');
+
+                    setTimeout(() => {
+                        log('Fallback activé - L\'app ne s\'est pas ouverte');
+                        status.innerHTML = 'L\'application Pas Vert ne s\'est pas ouverte automatiquement.<br><br>';
+                        status.innerHTML += '<a href="' + redirectUrl + '" style="color: #667eea; text-decoration: underline;">Cliquez ici pour réessayer</a>';
+                    }, FALLBACK_DELAY);
+                }, 500);
+
+            } catch (e) {
+                log('Erreur lors de la redirection', { error: e.message });
+                showError('Erreur technique : ' + e.message);
+            }
+        }
+
+        (function() {
+            try {
+                log('Page chargée', { 
+                    url: window.location.href,
+                    userAgent: navigator.userAgent 
+                });
+
+                const urlParams = new URLSearchParams(window.location.search);
+                const code = urlParams.get('code');
+                const errorParam = urlParams.get('error');
+                const scope = urlParams.get('scope');
+
+                log('Paramètres URL extraits', { 
+                    hasCode: !!code,
+                    hasError: !!errorParam,
+                    scope: scope 
+                });
+
+                if (errorParam) {
+                    const errorDescription = urlParams.get('error_description') || 'L\'utilisateur a refusé l\'autorisation';
+                    log('Erreur OAuth détectée', { 
+                        error: errorParam, 
+                        description: errorDescription 
+                    });
+                    showError(errorDescription);
+                    redirectToApp(null, errorParam);
+                    return;
+                }
+
+                if (code) {
+                    log('Code OAuth reçu', { 
+                        codePrefix: code.substring(0, 10) + '...',
+                        codeLength: code.length 
+                    });
+                    
+                    if (code.trim() === '') {
+                        log('Code vide détecté');
+                        showError('Le code d\'autorisation reçu est vide');
+                        redirectToApp(null, 'empty_code');
+                        return;
+                    }
+
+                    redirectToApp(code, null, scope);
+                    return;
+                }
+
+                log('Aucun paramètre détecté');
+                showError('Aucune donnée d\'autorisation reçue de Strava');
+                redirectToApp(null, 'no_params');
+
+            } catch (e) {
+                log('Erreur fatale', { error: e.message, stack: e.stack });
+                showError('Erreur technique : ' + e.message);
+            }
+        })();
+
+        document.addEventListener('click', function(e) {
+            if (e.target === logo || e.target === checkmark) {
+                details.classList.toggle('show');
+            }
+        });
+    </script>
+</body>
+</html>
